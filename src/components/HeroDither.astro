@@ -1,0 +1,537 @@
+---
+/**
+ * Hero de apertura: la foto aparece con un dither ordenado (Bayer 8×8),
+ * titila dos veces, se disuelve y en su lugar aparece el nombre con el mismo
+ * dither, conservando los colores de la foto.
+ *
+ * Todo se dibuja en una grilla chica (una celda = un punto) que después se
+ * escala al canvas sin suavizado, así cada punto queda como un cuadrado nítido.
+ */
+import { getImage } from "astro:assets";
+import cerezo from "../assets/hero/cerezo.jpg";
+// tipografía del nombre. Alternativas probadas:
+// "@fontsource/space-grotesk/files/space-grotesk-latin-300-normal.woff2?url"
+// "@fontsource/great-vibes/files/great-vibes-latin-400-normal.woff2?url"
+import fuente from "@fontsource/manrope/files/manrope-latin-200-normal.woff2?url";
+import "@fontsource/manrope/200.css";
+import "@fontsource/manrope/300.css";
+import "@fontsource/manrope/400.css";
+
+interface Props {
+  nombre: string;
+  descripcion: string;
+  /** flecha para bajar: a qué sección lleva y su texto para lectores de pantalla */
+  bajar: { href: string; etiqueta: string };
+  /** enlace a la página en el otro idioma */
+  idioma: { href: string; etiqueta: string; nombre: string; lang: string };
+}
+const { nombre, descripcion, bajar, idioma } = Astro.props;
+
+const foto = await getImage({ src: cerezo, width: 2000, format: "webp", quality: 85 });
+---
+
+<section class="hero" data-foto={foto.src} data-fuente={fuente} data-nombre={nombre}>
+  <h1 class="solo-lectores">{nombre}</h1>
+  <canvas aria-hidden="true"></canvas>
+  <p class="descripcion">{descripcion}</p>
+  <noscript><style>.descripcion { opacity: 1 !important; transform: translate(-50%, 0) !important; } .idioma, .bajar { opacity: 0.6 !important; pointer-events: auto !important; }</style></noscript>
+  <a class="idioma cambiar-idioma" href={idioma.href} hreflang={idioma.lang} lang={idioma.lang} aria-label={idioma.nombre} tabindex="-1">{idioma.etiqueta}</a>
+  <a class="bajar" href={bajar.href} aria-label={bajar.etiqueta} tabindex="-1">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+    </svg>
+  </a>
+</section>
+
+<style>
+  .hero {
+    position: relative;
+    height: 100vh;
+    height: 100svh;
+    background: #000;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+  }
+  .descripcion {
+    position: absolute;
+    left: 50%;
+    top: var(--desc-top, 60%);
+    width: min(46ch, calc(100% - 3rem));
+    margin: 0;
+    transform: translate(-50%, 0.5rem);
+    font-family: "Manrope", system-ui, sans-serif;
+    font-weight: 300;
+    font-size: clamp(0.95rem, 0.85rem + 0.4vw, 1.15rem);
+    line-height: 1.55;
+    text-align: center;
+    text-wrap: pretty;
+    color: #c9bcbf;
+    opacity: 0;
+    transition: opacity 0.9s ease-out, transform 0.9s ease-out;
+  }
+  .descripcion.visible {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  /* cambio de idioma: discreto, arriba a la derecha; aparece cuando termina la intro */
+  .idioma {
+    position: absolute;
+    top: max(1rem, env(safe-area-inset-top));
+    right: max(1rem, env(safe-area-inset-right));
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    height: 44px;
+    padding: 0 0.5rem;
+    font-family: "Manrope", system-ui, sans-serif;
+    font-weight: 300;
+    font-size: 0.8rem;
+    letter-spacing: 0.12em;
+    color: #c9bcbf;
+    text-decoration: none;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 1.2s ease-out;
+  }
+  .idioma.visible {
+    opacity: 0.75;
+    pointer-events: auto;
+  }
+  .idioma.visible:hover,
+  .idioma.visible:focus-visible {
+    opacity: 1;
+  }
+  .bajar {
+    position: absolute;
+    left: 50%;
+    bottom: max(1.5rem, env(safe-area-inset-bottom));
+    translate: -50% 0;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    color: #c9bcbf;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 1.2s ease-out;
+  }
+  .bajar.visible {
+    opacity: 0.6;
+    pointer-events: auto;
+  }
+  .bajar.visible:hover,
+  .bajar.visible:focus-visible {
+    opacity: 1;
+  }
+  .bajar.visible svg {
+    /* tres vaivenes para avisar que hay más abajo, y después queda quieta */
+    animation: vaiven 2.4s ease-in-out 0.6s 3;
+  }
+  @keyframes vaiven {
+    50% {
+      transform: translateY(4px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bajar.visible svg {
+      animation: none;
+    }
+  }
+  .solo-lectores {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+</style>
+
+<script>
+  // ---- parámetros del efecto ----
+  const CELDA = 9; // tamaño de celda en px de la foto original
+  const PUNTO_MIN = 2; // tamaño del punto en pantalla (px CSS), acotado
+  const PUNTO_MAX = 3;
+  const CONTRASTE = 1.35;
+  const BRILLO = 0.1;
+  const NEGRO = 0.05; // por debajo de esta luminancia la foto nunca se enciende
+  const UMBRAL_RECORTE = 0.1; // qué cuenta como "contenido" al recortar el negro sobrante
+  const AJUSTE = 0.94; // qué parte de la pantalla ocupa la foto recortada
+  // ancho del nombre respecto de la pantalla: primero grande, después se achica
+  const ANCHO_GRANDE = { apaisada: 0.9, vertical: 0.82 };
+  const ANCHO_CHICO = { apaisada: 0.5, vertical: 0.62 };
+  const SEPARACION = 28; // px CSS entre el nombre y la descripción
+  // rastro: la flor vuelve muy rala y apagada detrás del nombre mientras se achica, y queda
+  // (margen: cuántas celdas alrededor del texto quedan limpias antes de que vuelvan los puntos)
+  // en pantallas verticales el texto ocupa casi todo el ancho: zona limpia más chica y rastro más denso
+  const RASTRO = {
+    apaisada: { nivel: -0.68, tono: 0.72, margen: 14, fundido: 22 },
+    vertical: { nivel: -0.5, tono: 0.72, margen: 5, fundido: 12 },
+  };
+  let rz = RASTRO.apaisada;
+
+  // ---- línea de tiempo (s) ----
+  const T_IN = 0.9; // aparición de la foto
+  const PER = 1.5; // período de cada titileo
+  const T_OUT = T_IN + 2 * PER; // empieza a disolverse
+  const D_OUT = 1.1;
+  const T_NOMBRE = T_OUT + D_OUT * 0.45; // el nombre empieza a aparecer mientras la foto se va: sin cuadro negro
+  const D_NOMBRE = 1.6;
+  const T_ACHICA = T_NOMBRE + D_NOMBRE + 0.7; // el nombre grande queda un momento y se achica
+  const D_ACHICA = 1.1;
+  const T_FIN = T_ACHICA + D_ACHICA;
+
+  // Bayer 8×8 normalizado
+  const BAYER = (() => {
+    const b = [[0, 2], [3, 1]];
+    let m = b;
+    for (let k = 0; k < 2; k++) {
+      const n = m.length, r: number[][] = [];
+      for (let y = 0; y < n * 2; y++) {
+        r.push([]);
+        for (let x = 0; x < n * 2; x++)
+          r[y].push(4 * m[y % n][x % n] + b[Math.floor(y / n)][Math.floor(x / n)]);
+      }
+      m = r;
+    }
+    return Float32Array.from(m.flat(), (v) => (v + 0.5) / 64);
+  })();
+
+  const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+  const suave = (q: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(q, 0, 1));
+
+  interface Celda { i: number; l: number; c: number } // índice en la grilla, luminancia, color 0xRRGGBB
+
+  const hero = document.querySelector<HTMLElement>(".hero")!;
+  const canvas = hero.querySelector("canvas")!;
+  const ctx = canvas.getContext("2d")!;
+  const nombre = hero.dataset.nombre!;
+  const desc = hero.querySelector<HTMLElement>(".descripcion")!;
+  const bajar = hero.querySelector<HTMLElement>(".bajar")!;
+  const idioma = hero.querySelector<HTMLElement>(".idioma")!;
+  const reducir = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  let cols = 0, rows = 0;
+  let grilla: OffscreenCanvas, gctx: OffscreenCanvasRenderingContext2D, px: ImageData;
+  let foto: Celda[] = [], rastro: Celda[] = [], letrasGrande: Celda[] = [], letrasChico: Celda[] = [];
+  // texto: se rasteriza en la grilla a cualquier tamaño (también durante el achique)
+  let texto: OffscreenCanvasRenderingContext2D, lineas: string[] = [];
+  let fsGrande = 0, fsChico = 0, cyGrande = 0, cyChico = 0;
+  // colores del nombre según la posición relativa dentro de él (u, v), tomados de la foto
+  const CU = 192, CV = 48;
+  let mapaColor = new Uint32Array(CU * CV);
+  let inicio = 0, raf = 0;
+
+  // la foto se carga una vez y se rota según la orientación de la pantalla
+  const img = new Image();
+  img.src = hero.dataset.foto!;
+
+  // caja que encierra la parte visible de la foto (lo que no es fondo negro),
+  // con un pequeño margen, en coordenadas de la imagen orientada
+  function recorte(f: { src: CanvasImageSource; w: number; h: number }) {
+    const k = 240 / Math.max(f.w, f.h);
+    const w = Math.round(f.w * k), h = Math.round(f.h * k);
+    const c = new OffscreenCanvas(w, h), g = c.getContext("2d", { willReadFrequently: true })!;
+    g.drawImage(f.src, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        if ((0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255 < UMBRAL_RECORTE) continue;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    if (x1 < 0) return { x: 0, y: 0, w: f.w, h: f.h };
+    const m = 2; // margen en px de la miniatura
+    x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(w - 1, x1 + m); y1 = Math.min(h - 1, y1 + m);
+    return { x: x0 / k, y: y0 / k, w: (x1 - x0 + 1) / k, h: (y1 - y0 + 1) / k };
+  }
+
+  function orientar(apaisada: boolean) {
+    // la foto original es vertical: en pantallas horizontales va de costado
+    if (!apaisada) return { src: img as CanvasImageSource, w: img.naturalWidth, h: img.naturalHeight };
+    const c = new OffscreenCanvas(img.naturalHeight, img.naturalWidth);
+    const g = c.getContext("2d")!;
+    g.translate(0, img.naturalWidth);
+    g.rotate(-Math.PI / 2);
+    g.drawImage(img, 0, 0);
+    return { src: c as CanvasImageSource, w: c.width, h: c.height };
+  }
+
+  function preparar() {
+    const W = hero.clientWidth, H = hero.clientHeight;
+    const apaisada = W >= H;
+    const f = orientar(apaisada);
+
+    // tamaño del punto: CELDA en px de la foto, llevado a pantalla y acotado
+    const r = recorte(f);
+    const escala = Math.min(W / r.w, H / r.h) * AJUSTE;
+    const punto = clamp(CELDA * escala, PUNTO_MIN, PUNTO_MAX);
+    cols = Math.round(W / punto);
+    rows = Math.round(H / punto);
+
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+
+    grilla = new OffscreenCanvas(cols, rows);
+    gctx = grilla.getContext("2d")!;
+    px = gctx.createImageData(cols, rows);
+
+    // --- foto muestreada en la grilla (promedio por celda)
+    const m = new OffscreenCanvas(cols, rows), mg = m.getContext("2d", { willReadFrequently: true })!;
+    mg.fillStyle = "#000";
+    mg.fillRect(0, 0, cols, rows);
+    mg.imageSmoothingQuality = "high";
+    // zoom: solo la zona con contenido (sin el negro que sobra), lo más grande posible
+    const s = Math.min(cols / r.w, rows / r.h) * AJUSTE;
+    mg.drawImage(f.src, r.x, r.y, r.w, r.h, (cols - r.w * s) / 2, (rows - r.h * s) / 2, r.w * s, r.h * s);
+    let d = mg.getImageData(0, 0, cols, rows).data;
+    foto = [];
+    for (let i = 0; i < cols * rows; i++) {
+      const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
+      const crudo = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+      if (crudo < NEGRO) continue;
+      const l = (crudo + BRILLO - 0.5) * CONTRASTE + 0.5;
+      const k = Math.min(3, Math.max(1, 0.28 / crudo)); // aclarar sombras sin cambiar el tono
+      const c = (Math.min(255, r * k) << 16) | (Math.min(255, g * k) << 8) | Math.min(255, b * k);
+      foto.push({ i, l, c });
+    }
+
+    // --- nombre en la misma grilla (en pantallas verticales, una palabra por línea)
+    texto = new OffscreenCanvas(cols, rows).getContext("2d", { willReadFrequently: true })!;
+    // en pantallas verticales, dos líneas: nombres arriba y apellido abajo
+    const corte = nombre.lastIndexOf(" ");
+    lineas = apaisada || corte < 0 ? [nombre] : [nombre.slice(0, corte), nombre.slice(corte + 1)];
+    rz = apaisada ? RASTRO.apaisada : RASTRO.vertical;
+    texto.font = `100px "Fuente Hero"`;
+    const ancho = Math.max(...lineas.map((t) => texto.measureText(t).width));
+    const tam = (fr: number, alto: number) =>
+      Math.min((100 * cols * fr) / ancho, (rows * alto) / (lineas.length * 1.1));
+    fsGrande = tam(apaisada ? ANCHO_GRANDE.apaisada : ANCHO_GRANDE.vertical, 0.6);
+    fsChico = tam(apaisada ? ANCHO_CHICO.apaisada : ANCHO_CHICO.vertical, 0.4);
+    cyGrande = rows / 2;
+
+    // posición final: nombre chico + descripción centrados juntos en la pantalla
+    const prueba = rasterizar(fsChico, rows / 2);
+    const alto = H / rows; // px CSS por fila de la grilla
+    const altoNombre = (prueba.y1 - prueba.y0 + 1) * alto;
+    const arriba = (H - (altoNombre + SEPARACION + desc.offsetHeight)) / 2;
+    const corrimiento = Math.round(arriba / alto) - prueba.y0;
+    cyChico = rows / 2 + corrimiento;
+    hero.style.setProperty("--desc-top", `${(prueba.y1 + corrimiento + 1) * alto + SEPARACION}px`);
+
+    // mapa de color: el nombre grande toma los colores de la foto en su misma zona
+    // (orden por x, luego y) y se guardan según la posición relativa dentro del nombre
+    const g = rasterizar(fsGrande, cyGrande);
+    const clave = (i: number) => (i % cols) + Math.floor(i / cols) * 0.35;
+    const fotoOrd = [...foto].sort((a, b) => clave(a.i) - clave(b.i));
+    const ord = [...g.pos].sort((a, b) => clave(a) - clave(b));
+    mapaColor = new Uint32Array(CU * CV);
+    const lleno = new Uint8Array(CU * CV);
+    ord.forEach((i, j) => {
+      const c = fotoOrd.length ? fotoOrd[Math.min(fotoOrd.length - 1, Math.floor((j * fotoOrd.length) / ord.length))].c : 0xffffff;
+      const m = celdaColor(i, g);
+      mapaColor[m] = c;
+      lleno[m] = 1;
+    });
+    // completar los huecos del mapa con el color vecino más cercano (por filas y luego por columnas)
+    for (let v = 0; v < CV; v++) {
+      let ult = -1;
+      for (let u = 0; u < CU; u++) { const m = v * CU + u; if (lleno[m]) ult = mapaColor[m]; else if (ult >= 0) { mapaColor[m] = ult; lleno[m] = 2; } }
+      ult = -1;
+      for (let u = CU - 1; u >= 0; u--) { const m = v * CU + u; if (lleno[m] === 1) ult = mapaColor[m]; else if (!lleno[m] && ult >= 0) { mapaColor[m] = ult; lleno[m] = 2; } }
+    }
+    for (let u = 0; u < CU; u++) {
+      let ult = -1;
+      for (let v = 0; v < CV; v++) { const m = v * CU + u; if (lleno[m]) ult = mapaColor[m]; else if (ult >= 0) { mapaColor[m] = ult; lleno[m] = 2; } }
+      ult = -1;
+      for (let v = CV - 1; v >= 0; v--) { const m = v * CU + u; if (lleno[m]) ult = mapaColor[m]; else if (ult >= 0) { mapaColor[m] = ult; lleno[m] = 2; } }
+    }
+
+    letrasGrande = colorear(g);
+    const chico = rasterizar(fsChico, cyChico);
+    letrasChico = colorear(chico);
+
+    // rastro: la foto, pero apagándose cerca del nombre y la descripción para no taparlos
+    const mitadAncho = Math.max((chico.x1 - chico.x0 + 1) / 2, desc.offsetWidth / 2 / (W / cols));
+    const ya = chico.y0, yb = chico.y1 + (SEPARACION + desc.offsetHeight) / alto;
+    rastro = foto.map((k) => {
+      const x = k.i % cols, y = (k.i / cols) | 0;
+      const dx = Math.max(0, Math.abs(x - cols / 2) - mitadAncho);
+      const dy = Math.max(0, ya - y, y - yb);
+      const libre = suave((Math.hypot(dx, dy) - rz.margen) / rz.fundido);
+      return { i: k.i, l: k.l - (1 - libre) * 1.2, c: k.c };
+    });
+  }
+
+  interface Raster { pos: number[]; x0: number; x1: number; y0: number; y1: number }
+
+  function rasterizar(fs: number, cy: number): Raster {
+    texto.clearRect(0, 0, cols, rows);
+    texto.font = `${fs}px "Fuente Hero"`;
+    texto.textAlign = "center";
+    texto.textBaseline = "middle";
+    texto.fillStyle = "#fff";
+    lineas.forEach((t, n) => texto.fillText(t, cols / 2, cy + (n - (lineas.length - 1) / 2) * fs * 1.1));
+    const d = texto.getImageData(0, 0, cols, rows).data;
+    const pos: number[] = [];
+    let x0 = cols, x1 = 0, y0 = rows, y1 = 0;
+    for (let i = 0; i < cols * rows; i++)
+      if (d[i * 4 + 3] >= 102) {
+        pos.push(i);
+        const x = i % cols, y = (i / cols) | 0;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    return { pos, x0, x1, y0, y1 };
+  }
+
+  function celdaColor(i: number, r: Raster) {
+    const u = Math.min(CU - 1, Math.floor((((i % cols) - r.x0) / (r.x1 - r.x0 + 1)) * CU));
+    const v = Math.min(CV - 1, Math.floor(((((i / cols) | 0) - r.y0) / (r.y1 - r.y0 + 1)) * CV));
+    return v * CU + u;
+  }
+
+  function colorear(r: Raster): Celda[] {
+    return r.pos.map((i) => ({ i, l: 1, c: mapaColor[celdaColor(i, r)] }));
+  }
+
+  function pintar(celdas: Celda[], off: number, tono = 1) {
+    const a = px.data;
+    for (const k of celdas) {
+      const x = k.i % cols, y = (k.i / cols) | 0;
+      if (k.l + off <= BAYER[(y & 7) * 8 + (x & 7)]) continue;
+      const o = k.i * 4;
+      a[o] = (k.c >> 16) * tono; a[o + 1] = ((k.c >> 8) & 255) * tono; a[o + 2] = (k.c & 255) * tono; a[o + 3] = 255;
+    }
+  }
+
+  function cuadro(t: number) {
+    px.data.fill(0);
+    if (t < T_OUT + D_OUT) {
+      const entrada = t < T_IN ? -0.9 * (1 - suave(t / T_IN)) : 0;
+      const titileo = t < T_OUT ? 0.22 * Math.sin(((t - T_IN) / PER) * 2 * Math.PI) : 0;
+      const salida = t > T_OUT ? -1.1 * suave((t - T_OUT) / D_OUT) : 0;
+      pintar(foto, entrada + titileo + salida);
+    } else if (t >= T_ACHICA) {
+      // el rastro aparece de a poco mientras el nombre se achica (con el nombre pintado encima)
+      const q = suave((t - T_ACHICA) / (T_FIN - T_ACHICA));
+      pintar(rastro, -1.1 + (1.1 + rz.nivel) * q, rz.tono);
+    }
+    if (t >= T_NOMBRE) {
+      const aparicion = -1.05 + 1.02 * suave((t - T_NOMBRE) / D_NOMBRE);
+      if (t < T_ACHICA) pintar(letrasGrande, aparicion);
+      else if (t >= T_FIN) pintar(letrasChico, aparicion);
+      else {
+        // achique: se re-rasteriza el nombre a un tamaño y altura intermedios
+        const q = suave((t - T_ACHICA) / D_ACHICA);
+        pintar(colorear(rasterizar(fsGrande + (fsChico - fsGrande) * q, cyGrande + (cyChico - cyGrande) * q)), aparicion);
+      }
+    }
+    gctx.putImageData(px, 0, 0);
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(grilla, 0, 0, canvas.width, canvas.height);
+  }
+
+  function animar(ahora: number) {
+    const t = (ahora - inicio) / 1000;
+    cuadro(Math.min(t, T_FIN));
+    if (t >= T_ACHICA + D_ACHICA * 0.35) desc.classList.add("visible");
+    if (t < T_FIN) raf = requestAnimationFrame(animar);
+    else liberar();
+  }
+
+  // el scroll se habilita recién cuando el nombre terminó de achicarse
+  let terminado = false;
+  let pedirSalto = false;
+  const GESTOS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+
+  function liberar() {
+    terminado = true;
+    GESTOS.forEach((g) => removeEventListener(g, saltar));
+    document.documentElement.classList.remove("bloqueado");
+    for (const el of [bajar, idioma]) {
+      el.classList.add("visible");
+      el.removeAttribute("tabindex");
+    }
+  }
+
+  // cualquier gesto durante la intro la adelanta hasta el final
+  function saltar(e?: Event) {
+    if (terminado) return;
+    // Tab: en vez de saltar al primer enlace de más abajo, el foco queda en el hero
+    const tab = e instanceof KeyboardEvent && e.key === "Tab";
+    if (tab) e.preventDefault();
+    if (!inicio) {
+      pedirSalto = true; // todavía cargando: se salta apenas arranque
+      return;
+    }
+    inicio = performance.now() - T_FIN * 1000;
+    desc.classList.add("visible");
+    if (tab) {
+      liberar();
+      idioma.focus();
+    }
+  }
+
+  const KEY_VISTA = "intro-vista";
+  const yaVista = (() => {
+    try {
+      return sessionStorage.getItem(KEY_VISTA) === "1";
+    } catch {
+      return false;
+    }
+  })();
+  // sin intro: con movimiento reducido, si ya se vio en esta sesión o si se entra a una sección
+  const directo = reducir || yaVista || location.hash.length > 1;
+
+  async function arrancar() {
+    if (!directo) {
+      history.scrollRestoration = "manual";
+      scrollTo(0, 0);
+      document.documentElement.classList.add("bloqueado");
+      GESTOS.forEach((g) => addEventListener(g, saltar, { passive: g !== "keydown" }));
+    }
+    const ff = new FontFace("Fuente Hero", `url(${hero.dataset.fuente})`);
+    await Promise.all([img.decode(), ff.load().then((f) => document.fonts.add(f)), document.fonts.ready]);
+    preparar();
+    if (directo) {
+      desc.classList.add("visible");
+      liberar();
+      return cuadro(T_FIN);
+    }
+    try {
+      sessionStorage.setItem(KEY_VISTA, "1");
+    } catch {}
+    inicio = performance.now();
+    if (pedirSalto) saltar();
+    raf = requestAnimationFrame(animar);
+  }
+
+  // al cambiar el tamaño: se recalcula la grilla y se sigue desde el mismo momento
+  let espera = 0;
+  addEventListener("resize", () => {
+    clearTimeout(espera);
+    espera = window.setTimeout(() => {
+      if (!foto.length) return;
+      preparar();
+      const t = (performance.now() - inicio) / 1000;
+      if (directo || t >= T_FIN) cuadro(T_FIN);
+    }, 150);
+  });
+
+  // si algo falla (la foto o la fuente no cargan), nunca dejar la página trabada
+  arrancar().catch(() => {
+    desc.classList.add("visible");
+    liberar();
+  });
+</script>

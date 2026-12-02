@@ -1,0 +1,175 @@
+---
+/**
+ * Fragmento de la foto del hero (una flor, un grupo de pimpollos) dibujado con
+ * el mismo dither. Es decorativo: aparece cuando entra en pantalla y después
+ * respira muy suave. Los bordes se deshacen en puntos para que no se vea el recorte.
+ */
+import { getImage } from "astro:assets";
+import cerezo from "../assets/hero/cerezo.jpg";
+
+interface Props {
+  /** recorte en coordenadas normalizadas (0–1) de la foto original */
+  recorte: { x: number; y: number; w: number; h: number };
+  class?: string;
+  /** estilos en línea extra (por ejemplo, variables de posición) */
+  estilo?: string;
+}
+const { recorte, class: clase, estilo = "" } = Astro.props;
+
+const foto = await getImage({ src: cerezo, width: 2000, format: "webp", quality: 85 });
+const proporcion = (recorte.w * cerezo.width) / (recorte.h * cerezo.height);
+---
+
+<canvas
+  class:list={["flor", clase]}
+  aria-hidden="true"
+  data-src={foto.src}
+  data-recorte={JSON.stringify(recorte)}
+  style={`aspect-ratio: ${proporcion.toFixed(4)};${estilo}`}></canvas>
+
+<style>
+  .flor {
+    display: block;
+    image-rendering: pixelated;
+    pointer-events: none;
+  }
+</style>
+
+<script>
+  const PUNTO = 2.5; // px CSS por punto
+  const CONTRASTE = 1.35, BRILLO = 0.1, NEGRO = 0.05;
+  const D_APARECE = 1.8; // s
+  const RESPIRA = { amp: 0.05, per: 4.5 };
+
+  const BAYER = (() => {
+    const b = [[0, 2], [3, 1]];
+    let m = b;
+    for (let k = 0; k < 2; k++) {
+      const n = m.length, r: number[][] = [];
+      for (let y = 0; y < n * 2; y++) {
+        r.push([]);
+        for (let x = 0; x < n * 2; x++) r[y].push(4 * m[y % n][x % n] + b[Math.floor(y / n)][Math.floor(x / n)]);
+      }
+      m = r;
+    }
+    return Float32Array.from(m.flat(), (v) => (v + 0.5) / 64);
+  })();
+  const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+  const suave = (q: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(q, 0, 1));
+  const reducir = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const imagenes = new Map<string, Promise<HTMLImageElement>>();
+  const cargar = (src: string) => {
+    if (!imagenes.has(src)) {
+      const img = new Image();
+      img.src = src;
+      imagenes.set(src, img.decode().then(() => img));
+    }
+    return imagenes.get(src)!;
+  };
+
+  class Flor {
+    el: HTMLCanvasElement;
+    ctx: CanvasRenderingContext2D;
+    cols = 0; rows = 0;
+    l = new Float32Array(0);
+    c = new Uint32Array(0);
+    grilla!: OffscreenCanvas;
+    gctx!: OffscreenCanvasRenderingContext2D;
+    px!: ImageData;
+    inicio = -1; // momento en que apareció por primera vez
+    visible = false;
+    raf = 0;
+
+    constructor(el: HTMLCanvasElement) {
+      this.el = el;
+      this.ctx = el.getContext("2d")!;
+    }
+
+    async preparar() {
+      const img = await cargar(this.el.dataset.src!);
+      const r = JSON.parse(this.el.dataset.recorte!);
+      const W = this.el.clientWidth, H = this.el.clientHeight;
+      if (!W || !H) return;
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      this.el.width = Math.round(W * dpr);
+      this.el.height = Math.round(H * dpr);
+      const cols = (this.cols = Math.max(8, Math.round(W / PUNTO)));
+      const rows = (this.rows = Math.max(8, Math.round(H / PUNTO)));
+      const m = new OffscreenCanvas(cols, rows), g = m.getContext("2d", { willReadFrequently: true })!;
+      g.imageSmoothingQuality = "high";
+      g.drawImage(img, r.x * img.naturalWidth, r.y * img.naturalHeight, r.w * img.naturalWidth, r.h * img.naturalHeight, 0, 0, cols, rows);
+      const d = g.getImageData(0, 0, cols, rows).data;
+      this.l = new Float32Array(cols * rows);
+      this.c = new Uint32Array(cols * rows);
+      for (let i = 0; i < cols * rows; i++) {
+        const R = d[i * 4], G = d[i * 4 + 1], B = d[i * 4 + 2];
+        const crudo = (0.2126 * R + 0.7152 * G + 0.0722 * B) / 255;
+        if (crudo < NEGRO) { this.l[i] = -9; continue; }
+        // bordes: una elipse que se desvanece hacia afuera, para que el recorte no se note
+        const x = (i % cols) / cols - 0.5, y = Math.floor(i / cols) / rows - 0.5;
+        const dist = Math.hypot(x * 2, y * 2);
+        const borde = 1 - suave((dist - 0.55) / 0.45);
+        this.l[i] = ((crudo + BRILLO - 0.5) * CONTRASTE + 0.5) * borde - (1 - borde) * 0.4;
+        const k = Math.min(3, Math.max(1, 0.28 / crudo));
+        this.c[i] = (Math.min(255, R * k) << 16) | (Math.min(255, G * k) << 8) | Math.min(255, B * k);
+      }
+      this.grilla = new OffscreenCanvas(cols, rows);
+      this.gctx = this.grilla.getContext("2d")!;
+      this.px = this.gctx.createImageData(cols, rows);
+      this.dibujar(this.estado(performance.now()));
+    }
+
+    estado(ahora: number) {
+      if (reducir) return 0;
+      if (this.inicio < 0) return -1.2; // todavía no apareció
+      const t = (ahora - this.inicio) / 1000;
+      const aparece = -1.2 + 1.2 * suave(t / D_APARECE);
+      const respira = RESPIRA.amp * Math.sin(((t - D_APARECE) / RESPIRA.per) * 2 * Math.PI) * suave((t - D_APARECE) / 1.5);
+      return aparece + (t > D_APARECE ? respira : 0);
+    }
+
+    dibujar(off: number) {
+      if (!this.px) return;
+      const a = this.px.data, cols = this.cols;
+      a.fill(0);
+      for (let i = 0; i < this.l.length; i++) {
+        const x = i % cols, y = (i / cols) | 0;
+        if (this.l[i] + off <= BAYER[(y & 7) * 8 + (x & 7)]) continue;
+        const c = this.c[i], o = i * 4;
+        a[o] = c >> 16; a[o + 1] = (c >> 8) & 255; a[o + 2] = c & 255; a[o + 3] = 255;
+      }
+      this.gctx.putImageData(this.px, 0, 0);
+      this.ctx.clearRect(0, 0, this.el.width, this.el.height);
+      this.ctx.imageSmoothingEnabled = false;
+      this.ctx.drawImage(this.grilla, 0, 0, this.el.width, this.el.height);
+    }
+
+    animar = (ahora: number) => {
+      this.dibujar(this.estado(ahora));
+      if (this.visible && !reducir) this.raf = requestAnimationFrame(this.animar);
+    };
+
+    mostrar(si: boolean) {
+      this.visible = si;
+      if (!si) return cancelAnimationFrame(this.raf);
+      if (this.inicio < 0) this.inicio = performance.now();
+      cancelAnimationFrame(this.raf);
+      if (!reducir) this.raf = requestAnimationFrame(this.animar);
+    }
+  }
+
+  const flores = [...document.querySelectorAll<HTMLCanvasElement>("canvas.flor")].map((el) => new Flor(el));
+  const porEl = new Map(flores.map((f) => [f.el, f]));
+  const obs = new IntersectionObserver(
+    (entradas) => entradas.forEach((e) => porEl.get(e.target as HTMLCanvasElement)?.mostrar(e.isIntersecting)),
+    { threshold: 0.25 },
+  );
+  flores.forEach((f) => f.preparar().then(() => obs.observe(f.el)));
+
+  let espera = 0;
+  addEventListener("resize", () => {
+    clearTimeout(espera);
+    espera = window.setTimeout(() => flores.forEach((f) => f.preparar()), 200);
+  });
+</script>

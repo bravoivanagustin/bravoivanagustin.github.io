@@ -1,0 +1,488 @@
+---
+import HeroDither from "./HeroDither.astro";
+import Seccion, { type UbicacionFlor } from "./Seccion.astro";
+import { contenido, RUTA, IDIOMAS, type Idioma, type Parrafo } from "../i18n/contenido";
+
+interface Props {
+	lang: Idioma;
+}
+const { lang } = Astro.props;
+// un párrafo puede traer enlaces en el medio; si el enlace todavía no está, va como texto
+const partes = (p: Parrafo) => (typeof p === "string" ? [p] : p);
+const otro: Idioma = lang === "en" ? "es" : "en";
+const t = contenido[lang];
+const { nombre, educacion, proyectos, investigacion, docencia, extension, contacto } = t;
+// los ids de las secciones son los mismos en los dos idiomas, así un enlace a #research sirve en ambos
+const ID = { educacion: "education", proyectos: "projects", investigacion: "research", docencia: "teaching", extension: "outreach", contacto: "contact" };
+
+// ---------------------------------------------------------------------------
+// Flores: cada sección lleva un fragmento distinto del cerezo (coordenadas 0–1
+// de la foto original) en un lugar elegido a mano.
+// ---------------------------------------------------------------------------
+const F = {
+	abierta: { x: 0.48, y: 0.08, w: 0.36, h: 0.17 },
+	derecha: { x: 0.65, y: 0.285, w: 0.18, h: 0.16 },
+	media: { x: 0.39, y: 0.31, w: 0.26, h: 0.13 },
+	baja: { x: 0.14, y: 0.65, w: 0.2, h: 0.15 },
+	pimpollos: { x: 0.2, y: 0.545, w: 0.4, h: 0.135 },
+	ramo: { x: 0.5, y: 0.08, w: 0.36, h: 0.36 },
+};
+const U: Record<string, UbicacionFlor> = {
+	educacion: { d: { lado: "izq", top: "65%", x: "2vw", ancho: "280px", opacidad: 0.55 }, m: { top: "0.4rem", x: "-10vw", ancho: "50vw", opacidad: 0.36 }, espejo: true },
+	proyectos: { d: { lado: "der", top: "3%", x: "7vw", ancho: "300px", opacidad: 0.42 }, m: { top: "0.4rem", x: "-14vw", ancho: "38vw", opacidad: 0.3 }, espejo: true },
+	investigacion: { d: { lado: "izq", top: "62%", x: "9vw", ancho: "210px", opacidad: 0.4 }, m: { top: "2rem", x: "-6vw", ancho: "34vw", opacidad: 0.32 } },
+	docencia: { d: { lado: "izq", top: "40%", x: "6vw", ancho: "320px", opacidad: 0.5 }, m: { top: "-1.6rem", x: "-12vw", ancho: "56vw", opacidad: 0.3 }, espejo: true },
+	extension: { d: { lado: "izq", top: "72%", x: "1vw", ancho: "180px", opacidad: 0.38 }, m: { top: "0.2rem", x: "-8vw", ancho: "30vw", opacidad: 0.32 } },
+	contacto: { d: { lado: "der", top: "8%", x: "-3vw", ancho: "380px", opacidad: 0.6 }, m: { top: "-5rem", x: "-6vw", ancho: "34vw", opacidad: 0.4 } },
+};
+---
+
+<html lang={lang}>
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="icon" href="/favicon.ico" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="generator" content={Astro.generator} />
+		<meta name="description" content={t.metaDescripcion} />
+		{IDIOMAS.map((l) => <link rel="alternate" hreflang={l} href={new URL(RUTA[l], Astro.site ?? Astro.url)} />)}
+		<link rel="canonical" href={new URL(RUTA[lang], Astro.site ?? Astro.url)} />
+		<link rel="alternate" hreflang="x-default" href={new URL(RUTA.en, Astro.site ?? Astro.url)} />
+		<meta name="color-scheme" content="dark" />
+		<title>{nombre}</title>
+	</head>
+	<body>
+		<HeroDither
+			nombre={nombre}
+			descripcion={t.descripcion}
+			bajar={{ href: `#${ID.educacion}`, etiqueta: t.bajar }}
+			idioma={{ href: RUTA[otro], etiqueta: t.cambiar.etiqueta, nombre: t.cambiar.nombre, lang: otro }}
+		/>
+		<main>
+			<Seccion id={ID.educacion} titulo={t.secciones.educacion} flor={F.abierta} ubicacion={U.educacion} aire="medio">
+				<ul class="filas">
+					{
+						educacion.map((e) => (
+							<li>
+								<span class="años">{e.años}</span>
+								<div>
+									<h3>{e.titulo}</h3>
+									<p class="lugar">{e.lugar}</p>
+									{[e.detalle ?? []].flat().map((d) => <p class="detalle">{d}</p>)}
+								</div>
+							</li>
+						))
+					}
+				</ul>
+			</Seccion>
+
+			<Seccion id={ID.proyectos} titulo={t.secciones.proyectos} flor={F.derecha} ubicacion={U.proyectos} disposicion="arriba" aire="amplio">
+				<ul class="proyectos">
+					{
+						proyectos.map((p) => (
+							<li>
+								<div class="proyecto-cabeza">
+									<h3>{p.enlace ? <a href={p.enlace}>{p.titulo}</a> : p.titulo}</h3>
+									<span class="año">{p.estado}</span>
+								</div>
+								<div class="proyecto-cuerpo">
+									<p>{p.texto}</p>
+									<p class="temas">{p.temas.join(" · ")}</p>
+									{p.enlace && <p class="repo"><a href={p.enlace}>{t.codigo}</a></p>}
+								</div>
+							</li>
+						))
+					}
+				</ul>
+			</Seccion>
+
+			<Seccion id={ID.investigacion} titulo={t.secciones.investigacion} flor={F.media} ubicacion={U.investigacion} aire="medio">
+				<ul class="filas">
+					{
+						investigacion.cargos.map((e) => (
+							<li>
+								<span class="años">{e.años}</span>
+								<div>
+									<h3>{e.titulo}</h3>
+									<p class="lugar">{e.lugar}</p>
+									{[e.detalle ?? []].flat().map((d) => <p class="detalle">{d}</p>)}
+								</div>
+							</li>
+						))
+					}
+				</ul>
+				<h3 class="subtitulo">{investigacion.manuscritos}</h3>
+				<ol class="citas">
+					{
+						investigacion.citas.map((c) => (
+							<li>
+								<p>
+									{c.autores}{c.año && ` (${c.año})`}. <cite>{c.titulo}</cite>.{c.medio && ` ${c.medio}.`}
+								</p>
+								{c.enlaces.length > 0 && (
+									<p class="cita-enlaces">
+										{c.enlaces.map((l) => (
+											<a href={l.h}>{l.t}</a>
+										))}
+									</p>
+								)}
+							</li>
+						))
+					}
+				</ol>
+			</Seccion>
+
+			<Seccion id={ID.docencia} titulo={t.secciones.docencia} flor={F.pimpollos} ubicacion={U.docencia} aire="medio">
+				<ul class="filas tabla">
+					{
+						docencia.filas.map((d) => (
+							<li>
+								<span class="años">{d.años}</span>
+								<h3>{d.materia}</h3>
+								<p class="lugar">
+									{d.lugar} · {d.rol}
+								</p>
+							</li>
+						))
+					}
+				</ul>
+				<div class="prosa">
+					{docencia.parrafos.map((p) => (
+						<p>{partes(p).map((x) => (typeof x === "string" ? x : x.h ? <a href={x.h}>{x.t}</a> : x.t))}</p>
+					))}
+				</div>
+			</Seccion>
+
+			<Seccion id={ID.extension} titulo={t.secciones.extension} flor={F.baja} ubicacion={U.extension} aire="justo">
+				<ul class="filas">
+					{
+						[extension.cargo].map((e) => (
+							<li>
+								<span class="años">{e.años}</span>
+								<div>
+									<h3>{e.titulo}</h3>
+									<p class="lugar">{e.lugar}</p>
+									{[e.detalle ?? []].flat().map((d) => <p class="detalle">{d}</p>)}
+								</div>
+							</li>
+						))
+					}
+				</ul>
+				<div class="prosa">
+					{extension.parrafos.map((p) => (
+						<p>{partes(p).map((x) => (typeof x === "string" ? x : x.h ? <a href={x.h}>{x.t}</a> : x.t))}</p>
+					))}
+				</div>
+			</Seccion>
+
+			<Seccion id={ID.contacto} titulo={t.secciones.contacto} flor={F.ramo} ubicacion={U.contacto} disposicion="arriba" aire="amplio">
+				<p class="mail">
+					<a href={`mailto:${contacto.mail}`}>{contacto.mail}</a>
+				</p>
+				<ul class="perfiles">
+					{
+						contacto.enlaces.map((l) => (
+							<li>
+								<a href={l.h}>{l.t}</a>
+							</li>
+						))
+					}
+				</ul>
+			</Seccion>
+		</main>
+		<footer class="pie">
+			<p>{nombre} · {new Date().getFullYear()}</p>
+			<p>
+				<a href={RUTA[otro]} hreflang={otro} lang={otro} class="cambiar-idioma">{t.cambiar.nombre}</a>
+			</p>
+		</footer>
+	</body>
+</html>
+
+<script>
+	// al cambiar de idioma se sigue en la misma sección (y la intro no se repite)
+	document.querySelectorAll<HTMLAnchorElement>("a.cambiar-idioma").forEach((a) =>
+		a.addEventListener("click", () => {
+			// la sección que se está leyendo: la última que ya empezó en el tercio de arriba de la pantalla
+			const linea = innerHeight / 3;
+			const actual = [...document.querySelectorAll<HTMLElement>("main section[id]")]
+				.filter((s) => s.getBoundingClientRect().top <= linea)
+				.pop();
+			const url = new URL(a.href);
+			url.hash = actual ? actual.id : "";
+			a.href = url.href;
+		}),
+	);
+</script>
+
+<style is:global>
+	:root {
+		--fondo: #000;
+		--texto: #e6dcde;
+		--texto-suave: #a3979a;
+		--texto-tenue: #8a7e81;
+		--acento: #e39aae;
+		--linea: #2a2326;
+		color-scheme: dark;
+	}
+	html {
+		overflow-x: clip;
+		/* el lugar de la barra queda reservado siempre: así el ancho no cambia cuando aparece */
+		scrollbar-gutter: stable;
+		scrollbar-width: thin;
+		scrollbar-color: #2e2528 transparent;
+	}
+	/* mientras corre la animación de apertura no se puede scrollear y la barra no se ve */
+	html.bloqueado {
+		overflow: hidden;
+		scrollbar-color: transparent transparent;
+	}
+	html,
+	body {
+		margin: 0;
+		background: var(--fondo);
+		color: var(--texto);
+	}
+	body {
+		font-family: "Manrope", system-ui, sans-serif;
+		font-weight: 300;
+		line-height: 1.55;
+		-webkit-font-smoothing: antialiased;
+	}
+	::selection {
+		background: #5a2a38;
+		color: #fff;
+	}
+	a {
+		color: inherit;
+		text-decoration-line: underline;
+		text-decoration-thickness: 1px;
+		text-underline-offset: 0.25em;
+		text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+		transition: color 0.2s ease-out, text-decoration-color 0.2s ease-out;
+	}
+	a:hover {
+		color: var(--acento);
+		text-decoration-color: var(--acento);
+	}
+	:focus-visible {
+		outline: 1px solid var(--acento);
+		outline-offset: 4px;
+		border-radius: 2px;
+	}
+	ul,
+	ol {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	h3,
+	p {
+		margin: 0;
+	}
+
+	/* --- Educación y Docencia: filas con los años en su propia columna --- */
+	.filas {
+		display: grid;
+		gap: 1.6rem;
+	}
+	.filas li {
+		display: grid;
+		grid-template-columns: 10.5rem minmax(0, 1fr);
+		gap: 0.2rem 1.5rem;
+		align-items: baseline;
+	}
+	.filas .años {
+		font-size: 0.9rem;
+		font-variant-numeric: tabular-nums;
+		color: var(--texto-tenue);
+	}
+	.filas h3 {
+		text-wrap: balance;
+		font-weight: 400;
+		font-size: 1.15rem;
+		line-height: 1.35;
+	}
+	.filas .lugar {
+		margin-top: 0.15rem;
+		text-wrap: pretty;
+		color: var(--texto-suave);
+	}
+	.filas .detalle {
+		margin-top: 0.5rem;
+		max-width: 60ch;
+		font-size: 0.95rem;
+		line-height: 1.55;
+		color: var(--texto-suave);
+		text-wrap: pretty;
+	}
+	/* subtítulo dentro de una sección (p. ej. los manuscritos debajo de los cargos) */
+	.subtitulo {
+		margin: 3.2rem 0 1.2rem;
+		font-weight: 200;
+		font-size: 1.5rem;
+		letter-spacing: -0.01em;
+		color: var(--texto-suave);
+	}
+	/* filas seguidas de un párrafo (Extensión) */
+	.filas + .prosa,
+	.tabla + .prosa {
+		margin-top: 1.6rem;
+	}
+	/* docencia: años | materia | dónde y rol, como una tabla liviana */
+	.tabla {
+		gap: 0;
+	}
+	.tabla li {
+		grid-template-columns: 10.5rem minmax(0, 1.2fr) minmax(0, 1fr);
+		padding: 0.95rem 0;
+		border-bottom: 1px solid var(--linea);
+	}
+	.tabla li:first-child {
+		border-top: 1px solid var(--linea);
+	}
+	.tabla h3 {
+		font-weight: 300;
+		font-size: 1.05rem;
+	}
+	.tabla .lugar {
+		margin: 0;
+		font-size: 0.95rem;
+	}
+
+	/* --- Proyectos: entradas grandes, título a la izquierda y texto a la derecha --- */
+	.proyectos {
+		display: grid;
+		gap: clamp(3rem, 7vh, 4.5rem);
+	}
+	.proyectos li {
+		display: grid;
+		grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+		gap: 1rem 3rem;
+	}
+	.proyecto-cabeza {
+		display: flex;
+		align-items: baseline;
+		gap: 1rem;
+	}
+	.proyectos h3 {
+		font-weight: 200;
+		font-size: clamp(1.5rem, 1.15rem + 1.1vw, 2.1rem);
+		line-height: 1.1;
+		letter-spacing: -0.02em;
+		text-wrap: balance;
+	}
+	/* el título también lleva al repo, pero el enlace visible es "Code on GitHub" */
+	.proyectos h3 a {
+		text-decoration-color: transparent;
+	}
+	.proyectos h3 a:hover {
+		text-decoration-color: var(--acento);
+	}
+	.proyecto-cuerpo .repo {
+		margin-top: 0.5rem;
+		font-size: 0.9rem;
+	}
+	.proyecto-cuerpo .repo a {
+		display: inline-block;
+		padding-block: 0.3rem;
+	}
+	.proyectos .año {
+		white-space: nowrap;
+		font-size: 0.9rem;
+		font-variant-numeric: tabular-nums;
+		color: var(--texto-tenue);
+	}
+	.proyecto-cuerpo p {
+		max-width: 52ch;
+		color: var(--texto-suave);
+		text-wrap: pretty;
+	}
+	.proyecto-cuerpo .temas {
+		margin-top: 0.8rem;
+		font-size: 0.85rem;
+		letter-spacing: 0.02em;
+		color: var(--texto-tenue);
+	}
+
+	/* --- Investigación: como una bibliografía --- */
+	.citas {
+		display: grid;
+		gap: 1.6rem;
+	}
+	.citas li p:first-child {
+		padding-left: 1.5rem;
+		text-indent: -1.5rem;
+		max-width: 68ch;
+		color: var(--texto-suave);
+		text-wrap: pretty;
+	}
+	.citas cite {
+		font-style: normal;
+		font-weight: 400;
+		color: var(--texto);
+	}
+	.cita-enlaces {
+		display: flex;
+		gap: 1.2rem;
+		margin-top: 0.4rem;
+		padding-left: 1.5rem;
+		font-size: 0.9rem;
+		color: var(--acento);
+	}
+
+	/* --- Extensión: prosa --- */
+	.prosa p {
+		max-width: 60ch;
+		font-size: clamp(1.05rem, 1rem + 0.3vw, 1.2rem);
+		line-height: 1.65;
+		color: var(--texto-suave);
+		text-wrap: pretty;
+	}
+	.prosa p + p {
+		margin-top: 1.1em;
+	}
+
+	/* --- Contacto: el cierre --- */
+	.mail {
+		font-weight: 200;
+		font-size: clamp(1.5rem, 1rem + 2.4vw, 3rem);
+		letter-spacing: -0.02em;
+		overflow-wrap: anywhere;
+	}
+	.perfiles {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem 2rem;
+		margin-top: 2rem;
+		color: var(--texto-suave);
+	}
+	.pie {
+		padding: 2rem 1.5rem 3rem;
+		text-align: center;
+		font-size: 0.85rem;
+		color: var(--texto-tenue);
+	}
+	.pie p {
+		margin: 0.4rem 0;
+	}
+	.pie .cambiar-idioma {
+		color: var(--texto-suave);
+	}
+	/* que los enlaces chicos tengan un área de toque cómoda en celular */
+	.perfiles a,
+	.pie .cambiar-idioma {
+		display: inline-block;
+		padding-block: 0.35rem;
+	}
+
+	@media (max-width: 760px) {
+		.filas li,
+		.tabla li {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.proyectos li {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+</style>

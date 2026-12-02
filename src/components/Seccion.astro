@@ -1,0 +1,135 @@
+---
+import FlorDither from "./FlorDither.astro";
+
+/** ubicación de la flor: elegida a mano por sección, para que se vea irregular pero sea siempre la misma */
+export interface UbicacionFlor {
+  /** escritorio */
+  d: { lado: "izq" | "der"; top: string; x: string; ancho: string; opacidad: number };
+  /** celular: siempre en el margen, al lado del título, nunca debajo del texto */
+  m: { top: string; x: string; ancho: string; opacidad: number };
+  espejo?: boolean;
+}
+
+interface Props {
+  id: string;
+  titulo: string;
+  flor: { x: number; y: number; w: number; h: number };
+  ubicacion: UbicacionFlor;
+  /** "lateral": título a la izquierda y contenido a la derecha; "arriba": título sobre el contenido */
+  disposicion?: "lateral" | "arriba";
+  /** aire vertical, según cuánto contenido tenga la sección */
+  aire?: "amplio" | "medio" | "justo";
+}
+const { id, titulo, flor, ubicacion: u, disposicion = "lateral", aire = "medio" } = Astro.props;
+
+const vars = [
+  `--fd-top:${u.d.top}`,
+  `--fd-x:${u.d.x}`,
+  `--fd-ancho:${u.d.ancho}`,
+  `--fd-op:${u.d.opacidad}`,
+  `--fm-top:${u.m.top}`,
+  `--fm-x:${u.m.x}`,
+  `--fm-ancho:${u.m.ancho}`,
+  `--fm-op:${u.m.opacidad}`,
+].join(";");
+---
+
+<section class:list={["seccion", disposicion, aire]} id={id} aria-labelledby={`${id}-titulo`}>
+  <FlorDither
+    recorte={flor}
+    class:list={["flor-seccion", `d-${u.d.lado}`, { espejo: u.espejo }]}
+    estilo={vars}
+  />
+  <header class="cabecera">
+    <h2 id={`${id}-titulo`}>{titulo}</h2>
+  </header>
+  <div class="contenido">
+    <slot />
+  </div>
+</section>
+
+<style>
+  .seccion {
+    position: relative;
+    display: grid;
+    gap: 2.5rem 4rem;
+    max-width: 72rem;
+    margin: 0 auto;
+    padding: var(--aire) 1.5rem;
+  }
+  .amplio {
+    --aire: clamp(6rem, 16vh, 11rem);
+  }
+  .medio {
+    --aire: clamp(4.5rem, 11vh, 7.5rem);
+  }
+  .justo {
+    --aire: clamp(3rem, 7vh, 5rem);
+  }
+  .lateral {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr);
+  }
+  .lateral .cabecera {
+    align-self: start;
+    position: sticky;
+    top: 3rem;
+  }
+  .arriba {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cabecera,
+  .contenido {
+    position: relative;
+    z-index: 1;
+  }
+  h2 {
+    margin: 0;
+    font-weight: 200;
+    font-size: clamp(2.2rem, 1.4rem + 2.8vw, 3.8rem);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: var(--texto);
+    text-wrap: balance;
+  }
+  .arriba h2 {
+    font-size: clamp(2.6rem, 1.4rem + 4.4vw, 5.6rem);
+    letter-spacing: -0.035em;
+  }
+
+  /* la flor: detrás del texto, en el lugar elegido para esta sección */
+  :global(.flor-seccion) {
+    position: absolute;
+    z-index: 0;
+    top: var(--fd-top);
+    width: var(--fd-ancho);
+    opacity: var(--fd-op);
+  }
+  /* izquierda: medida desde el borde de la pantalla; derecha: asoma desde el borde */
+  :global(.flor-seccion.d-izq) {
+    left: calc(50% - 50vw + var(--fd-x));
+  }
+  :global(.flor-seccion.d-der) {
+    right: calc(50% - 50vw - var(--fd-x));
+  }
+  :global(.flor-seccion.espejo) {
+    transform: scaleX(-1);
+  }
+
+  @media (max-width: 760px) {
+    .lateral {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .lateral .cabecera {
+      position: static;
+    }
+    /* en celular: arriba a la derecha, en el margen junto al título */
+    :global(.flor-seccion.d-izq),
+    :global(.flor-seccion.d-der) {
+      left: auto;
+      right: calc(50% - 50vw - var(--fm-x));
+      top: var(--fm-top);
+      width: var(--fm-ancho);
+      opacity: var(--fm-op);
+    }
+  }
+</style>
