@@ -31,7 +31,6 @@ export const contenido = {
     metaDescripcion: "Iván Agustín Bravo — data science student at UBA and AI researcher working on reasoning and evaluation of large language models.",
     descripcion: "Data science student at the University of Buenos Aires and AI researcher. I'm interested in reasoning and evaluation of large language models, interpretability, generative modeling, the foundations of machine learning and the computational neuroscience of language.",
     bajar: "Scroll down to the sections",
-    codigo: "Code on GitHub",
     cambiar: { etiqueta: "ES", nombre: "Leer en español" },
     secciones: {
       educacion: "Education",
@@ -134,7 +133,6 @@ export const contenido = {
     metaDescripcion: "Iván Agustín Bravo — estudiante de Ciencia de Datos en la UBA e investigador en IA; trabaja en razonamiento y evaluación de modelos de lenguaje.",
     descripcion: "Estudiante de Ciencia de Datos en la Universidad de Buenos Aires e investigador en IA. Me interesan el razonamiento y la evaluación de modelos de lenguaje, la interpretabilidad, los modelos generativos, los fundamentos del aprendizaje automático y la neurociencia computacional del lenguaje.",
     bajar: "Bajar a las secciones",
-    codigo: "Código en GitHub",
     cambiar: { etiqueta: "EN", nombre: "Read in English" },
     secciones: {
       educacion: "Educación",

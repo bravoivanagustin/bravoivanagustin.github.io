@@ -88,7 +88,6 @@ const U: Record<string, UbicacionFlor> = {
 								<div class="proyecto-cuerpo">
 									<p>{p.texto}</p>
 									<p class="temas">{p.temas.join(" · ")}</p>
-									{p.enlace && <p class="repo"><a href={p.enlace}>{t.codigo}</a></p>}
 								</div>
 							</li>
 						))
@@ -372,20 +371,12 @@ const U: Record<string, UbicacionFlor> = {
 		letter-spacing: -0.02em;
 		text-wrap: balance;
 	}
-	/* el título también lleva al repo, pero el enlace visible es "Code on GitHub" */
+	/* el título lleva al repo; el subrayado aparece al pasar el mouse */
 	.proyectos h3 a {
 		text-decoration-color: transparent;
 	}
 	.proyectos h3 a:hover {
 		text-decoration-color: var(--acento);
-	}
-	.proyecto-cuerpo .repo {
-		margin-top: 0.5rem;
-		font-size: 0.9rem;
-	}
-	.proyecto-cuerpo .repo a {
-		display: inline-block;
-		padding-block: 0.3rem;
 	}
 	.proyectos .año {
 		white-space: nowrap;
