@@ -187,7 +187,7 @@ const foto = await getImage({ src: cerezo, width: 2000, format: "webp", quality:
   const T_ACHICA = T_NOMBRE + D_NOMBRE + 0.7; // el nombre grande queda un momento y se achica
   const D_ACHICA = 1.1;
   const T_FIN = T_ACHICA + D_ACHICA;
-  const SALTO = 1.8; // velocidad del resto de la intro cuando se interrumpe
+  const SALTO = 1; // velocidad del resto de la intro cuando se interrumpe (1 = la normal)
 
   // Bayer 8×8 normalizado
   const BAYER = (() => {
@@ -232,6 +232,7 @@ const foto = await getImage({ src: cerezo, width: 2000, format: "webp", quality:
   // reloj de la intro: normalmente t = (ahora - inicio); al saltarla se re-ancla y corre más rápido
   let base = 0, vel = 1;
   let congelado: number | null = null; // brillo en el que quedó la foto al interrumpir
+  let saltada = false;
   const tiempo = (ahora: number) => base + ((ahora - inicio) / 1000) * vel;
 
   // la foto se carga una vez y se rota según la orientación de la pantalla
@@ -486,7 +487,8 @@ const foto = await getImage({ src: cerezo, width: 2000, format: "webp", quality:
       pedirSalto = true; // todavía cargando: se salta apenas arranque
       return;
     }
-    if (vel === 1) {
+    if (!saltada) {
+      saltada = true;
       // en vez de cortar al final: la flor se detiene y sus píxeles pasan al nombre, como al terminar la intro
       const ahora = performance.now();
       const t = tiempo(ahora);
