@@ -44,7 +44,7 @@ export const contenido = {
     educacion: [
       {
         años: "2022 – 2026",
-        titulo: "Licenciatura in Data Science",
+        titulo: "Licenciatura in Data Science (5\u2011year B.Sc. + M.Sc. equivalent)",
         lugar: "University of Buenos Aires (UBA) · expected Dec 2026",
         detalle: [
           "Thesis: Automated Grading of Reading Comprehension Exams with Language Models. Advisors: Juan Kamienkowski and Pablo Riera.",
