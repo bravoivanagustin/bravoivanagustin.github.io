@@ -176,6 +176,8 @@ const foto = await getImage({ src: cerezo, width: 2000, format: "webp", quality:
     vertical: { nivel: -0.5, tono: 0.72, margen: 5, fundido: 12 },
   };
   let rz = RASTRO.apaisada;
+  // brisa: cuando termina la intro, dos ondas lentas cruzan la flor de fondo y hacen titilar sus puntos
+  const BRISA = { amp: 0.16, largo: 46, periodo: 9, entrada: 2.5, fps: 30 };
 
   // ---- línea de tiempo (s) ----
   const T_IN = 0.9; // aparición de la foto
@@ -409,11 +411,14 @@ const foto = await getImage({ src: cerezo, width: 2000, format: "webp", quality:
     return r.pos.map((i) => ({ i, l: 1, c: mapaColor[celdaColor(i, r)] }));
   }
 
-  function pintar(celdas: Celda[], off: number, tono = 1) {
+  function pintar(celdas: Celda[], off: number, tono = 1, ola = 0) {
     const a = px.data;
+    const amp = ola > 0 ? BRISA.amp * suave(ola / BRISA.entrada) : 0;
+    const w = (2 * Math.PI) / BRISA.largo, fase = (2 * Math.PI * ola) / BRISA.periodo;
     for (const k of celdas) {
       const x = k.i % cols, y = (k.i / cols) | 0;
-      if (k.l + off <= BAYER[(y & 7) * 8 + (x & 7)]) continue;
+      const brisa = amp && amp * 0.5 * (Math.sin(w * (x * 0.85 + y * 0.5) - fase) + Math.sin(w * 0.6 * (y - x * 0.4) + fase * 0.7));
+      if (k.l + off + brisa <= BAYER[(y & 7) * 8 + (x & 7)]) continue;
       const o = k.i * 4;
       a[o] = (k.c >> 16) * tono; a[o + 1] = ((k.c >> 8) & 255) * tono; a[o + 2] = (k.c & 255) * tono; a[o + 3] = 255;
     }
@@ -425,7 +430,7 @@ const foto = await getImage({ src: cerezo, width: 2000, format: "webp", quality:
     return entrada + titileo;
   }
 
-  function cuadro(t: number) {
+  function cuadro(t: number, ola = 0) {
     px.data.fill(0);
     if (t < T_OUT + D_OUT) {
       // si se interrumpió, la foto queda quieta en el brillo de ese momento y desde ahí se disuelve
@@ -435,7 +440,7 @@ const foto = await getImage({ src: cerezo, width: 2000, format: "webp", quality:
     } else if (t >= T_ACHICA) {
       // el rastro aparece de a poco mientras el nombre se achica (con el nombre pintado encima)
       const q = suave((t - T_ACHICA) / (T_FIN - T_ACHICA));
-      pintar(rastro, -1.1 + (1.1 + rz.nivel) * q, rz.tono);
+      pintar(rastro, -1.1 + (1.1 + rz.nivel) * q, rz.tono, ola);
     }
     if (t >= T_NOMBRE) {
       const aparicion = -1.05 + 1.02 * suave((t - T_NOMBRE) / D_NOMBRE);
@@ -459,8 +464,32 @@ const foto = await getImage({ src: cerezo, width: 2000, format: "webp", quality:
     cuadro(Math.min(t, T_FIN));
     if (t >= T_ACHICA + D_ACHICA * 0.35) desc.classList.add("visible");
     if (t < T_FIN) raf = requestAnimationFrame(animar);
-    else liberar();
+    else {
+      liberar();
+      soplar();
+    }
   }
+
+  // la brisa corre sólo mientras el hero se ve (y nunca con movimiento reducido)
+  let brisaInicio = 0, brisaRaf = 0, ultimo = 0, enPantalla = true;
+  function brisa(ahora: number) {
+    brisaRaf = requestAnimationFrame(brisa);
+    if (ahora - ultimo < 1000 / BRISA.fps - 2) return;
+    ultimo = ahora;
+    cuadro(T_FIN, (ahora - brisaInicio) / 1000);
+  }
+  function soplar() {
+    if (reducir || brisaRaf || !enPantalla) return;
+    if (!brisaInicio) brisaInicio = performance.now();
+    brisaRaf = requestAnimationFrame(brisa);
+  }
+  new IntersectionObserver(([e]) => {
+    enPantalla = e.isIntersecting;
+    if (!enPantalla) {
+      cancelAnimationFrame(brisaRaf);
+      brisaRaf = 0;
+    } else if (terminado && foto.length) soplar();
+  }).observe(hero);
 
   // el scroll se habilita recién cuando el nombre terminó de achicarse
   let terminado = false;
@@ -529,7 +558,8 @@ const foto = await getImage({ src: cerezo, width: 2000, format: "webp", quality:
     if (directo) {
       desc.classList.add("visible");
       liberar();
-      return cuadro(T_FIN);
+      cuadro(T_FIN);
+      return soplar();
     }
     try {
       sessionStorage.setItem(KEY_VISTA, "1");
